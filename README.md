@@ -87,6 +87,16 @@ Superset provides:
 
 <br/>
 
+**Analytics Assistant**
+
+The custom Analytics assistant adds an in-app chatbot experience for dashboard and chart exploration. It can answer business questions from visible chart data, apply dashboard filters, fall back to read-only SQL when needed, stream responses, render formatted tables, and suggest contextual follow-up questions.
+
+<kbd><img title="Analytics assistant on dashboard" src="docs/static/img/screenshots/analytics-assistant/dashboard-chat.png"/></kbd><br/>
+
+<kbd><img title="Analytics assistant query result" src="docs/static/img/screenshots/analytics-assistant/query-result.png"/></kbd><br/>
+
+<kbd><img title="Analytics assistant expanded view" src="docs/static/img/screenshots/analytics-assistant/expanded-view.png"/></kbd><br/>
+
 **Large Gallery of Visualizations**
 
 <kbd><img title="Gallery" src="https://superset.apache.org/img/screenshots/gallery.jpg"/></kbd><br/>

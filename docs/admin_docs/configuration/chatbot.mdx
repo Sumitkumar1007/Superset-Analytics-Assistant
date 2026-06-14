@@ -1,0 +1,585 @@
+---
+title: Chatbot
+hide_title: true
+sidebar_position: 15
+version: 1
+---
+
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+
+# Custom Analytics Chatbot Implementation
+
+This fork adds a native, in-app analytics assistant to Apache Superset. The
+assistant is built into Superset's Flask backend and React frontend, uses an
+OpenAI-compatible local LLM endpoint, understands the dashboard page context,
+uses chart data when the visible dashboard already contains the answer, and can
+fall back to SQL Lab style read-only SQL execution when the visible chart data is
+not enough.
+
+The implementation is intended for an internal BI assistant experience similar to
+Preset Chatbot, while keeping provider credentials server-side and keeping
+business-facing answers free from SQL, dataset, column, and internal ID details.
+
+## Main Goals
+
+- Add a docked chatbot UI directly inside Superset.
+- Use a local OpenAI-compatible LLM provider served by vLLM.
+- Keep the LLM grounded in the dashboard, chart, dataset, filter, and recent chat
+  context.
+- Use existing chart results when a chart already answers the user question.
+- Generate and run read-only SQL when the answer requires data not directly
+  available in chart artifacts.
+- Apply dashboard native filters and explicit user filters to SQL/chart data.
+- Render business-friendly answers, formatted tables, source cards, and LLM-made
+  follow-up questions.
+- Keep technical details hidden from business users by default.
+- Support streaming-style responses in the chat UI.
+- Add custom branding, favicon, mCollect-style theme colors, and remove the root
+  horizontal scrollbar.
+
+## Files Added Or Changed
+
+### Backend
+
+| File | Purpose |
+| --- | --- |
+| `superset/chatbot/api.py` | Chatbot REST API, streaming endpoint, context collection, chart artifact lookup, SQL generation/execution, follow-up resolver, LLM calls |
+| `superset/chatbot/__init__.py` | Chatbot package marker |
+| `superset/config.py` | Chatbot settings, feature flag default, model/provider config, branding/theme tokens |
+| `superset/initialization/__init__.py` | Registers chatbot API with Superset app initialization |
+
+### Frontend
+
+| File | Purpose |
+| --- | --- |
+| `superset-frontend/src/features/chatbot/Chatbot.tsx` | Floating/docked assistant UI, streaming display, source cards, tables, follow-ups, expanded view |
+| `superset-frontend/src/features/chatbot/index.ts` | Chatbot export |
+| `superset-frontend/src/views/App.tsx` | Mounts chatbot when `CHATBOT` feature flag is enabled |
+| `superset-frontend/packages/superset-ui-core/src/utils/featureFlags.ts` | Adds frontend feature flag support for `CHATBOT` |
+| `superset-frontend/packages/superset-core/src/theme/GlobalStyles.tsx` | Prevents root page horizontal scrollbar |
+| `superset-frontend/src/assets/images/logo.png` | Custom brand logo |
+| `superset-frontend/src/assets/images/favicon.png` | Custom favicon source asset |
+
+### Static Assets
+
+| File | Purpose |
+| --- | --- |
+| `superset/static/assets/images/logo.png` | Served logo used by `APP_ICON` |
+| `superset/static/assets/images/favicon.png` | Served favicon used by `FAVICONS` |
+
+### Docker
+
+| File | Purpose |
+| --- | --- |
+| `docker-compose.yml` | Supplies chatbot and feature flag environment for the local Docker Compose deployment |
+
+## Feature Flag
+
+The chatbot is guarded by the `CHATBOT` feature flag.
+
+Backend default in `superset/config.py`:
+
+```python
+DEFAULT_FEATURE_FLAGS: dict[str, bool] = {
+    "CHATBOT": False,
+    # other flags...
+}
+```
+
+Runtime enablement should be done in `superset_config.py` or environment-based
+Docker configuration:
+
+```python
+FEATURE_FLAGS = {
+    "CHATBOT": True,
+}
+```
+
+or:
+
+```yaml
+environment:
+  SUPERSET_FEATURE_CHATBOT: "true"
+```
+
+## LLM Provider Configuration
+
+The implementation uses an OpenAI-compatible chat completions API.
+
+Configured defaults:
+
+```python
+CHATBOT_API_BASE_URL = "http://10.10.0.10:11434/v1"
+CHATBOT_API_KEY = ""
+CHATBOT_MODEL = "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8"
+CHATBOT_REQUEST_TIMEOUT = 90
+CHATBOT_MAX_MESSAGE_CHARS = 4000
+CHATBOT_MAX_RESPONSE_TOKENS = 1200
+CHATBOT_TEMPERATURE = 0.2
+CHATBOT_ENABLE_SQL_EXECUTION = True
+CHATBOT_SQL_ROW_LIMIT = 25
+CHATBOT_SQL_TIMEOUT = 20
+```
+
+Equivalent Docker environment values:
+
+```yaml
+environment:
+  CHATBOT_API_BASE_URL: "http://10.10.0.10:11434/v1"
+  CHATBOT_API_KEY: ""
+  CHATBOT_MODEL: "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8"
+  CHATBOT_REQUEST_TIMEOUT: "90"
+  CHATBOT_MAX_MESSAGE_CHARS: "4000"
+  CHATBOT_MAX_RESPONSE_TOKENS: "1200"
+  CHATBOT_TEMPERATURE: "0.2"
+  CHATBOT_ENABLE_SQL_EXECUTION: "true"
+  CHATBOT_SQL_ROW_LIMIT: "25"
+  CHATBOT_SQL_TIMEOUT: "20"
+```
+
+The provider key stays on the server. The browser never receives the provider key.
+
+## Backend API
+
+The chatbot exposes protected Superset REST endpoints under:
+
+```text
+/api/v1/chatbot/message
+/api/v1/chatbot/message/stream
+```
+
+Both endpoints require Superset authentication. The streaming endpoint returns
+newline-delimited JSON events (`application/x-ndjson`).
+
+### Request Payload
+
+The frontend sends:
+
+```json
+{
+  "message": "i want quarterwise revenue for canada",
+  "page_context": {
+    "href": "http://localhost:9010/superset/dashboard/7/?native_filters_key=...",
+    "pathname": "/superset/dashboard/7/",
+    "search": "?native_filters_key=...",
+    "title": "Sales Dashboard"
+  },
+  "conversation": [
+    { "role": "user", "content": "i want quarterwise revenue for canada" },
+    { "role": "assistant", "content": "..." }
+  ]
+}
+```
+
+### Streaming Events
+
+The streaming endpoint emits event objects like:
+
+```json
+{ "type": "start" }
+{ "type": "delta", "text": "The" }
+{ "type": "delta", "text": " revenue" }
+{ "type": "done", "message": "...", "artifacts": [], "suggestions": [] }
+```
+
+The frontend displays a thinking state until the first `delta` event, then renders
+incoming text with a typewriter-style buffer.
+
+## Context Gathering
+
+For each analytics request, the backend gathers:
+
+- Current page path and browser title.
+- Dashboard metadata when the user is on a dashboard page.
+- Visible dashboard chart cards.
+- Dataset metadata for chart datasources.
+- Native filter definitions from dashboard metadata.
+- Active native filter state using `native_filters_key`.
+- Recent conversation turns.
+- Chart data artifacts when relevant.
+- SQL artifacts when SQL is needed.
+
+The context is split into two forms:
+
+1. Internal technical context used to generate valid SQL and choose data sources.
+2. Business-facing context sent to the final answer prompt, with internal IDs and
+   technical fields removed.
+
+## Dashboard Filter Handling
+
+The backend reads active native filters from Superset's temporary filter state
+cache using:
+
+```text
+native_filters_key
+```
+
+It extracts both:
+
+- `extraFormData.filters`
+- `extraFormData.adhoc_filters`
+- `extraFormData.time_range`
+
+This matters because native filters often use `extraFormData.filters`, not only
+`adhoc_filters`.
+
+Active filters are used in three places:
+
+1. Business answer context, so the LLM understands what the user is viewing.
+2. Chart data artifacts, so chart data reflects dashboard filters.
+3. SQL generation, so generated queries include active filters unless the user
+   explicitly asks for a different value.
+
+Example behavior:
+
+- Dashboard active filter: `Country = Philippines`
+- User asks: `quarterwise revenue`
+- SQL/chart context uses Philippines.
+
+If the user explicitly asks a different value:
+
+- Dashboard active filter: `Country = Philippines`
+- User asks: `quarterwise revenue for Canada`
+- Explicit user condition wins and SQL should use Canada.
+
+## Chart Data Artifacts
+
+When a visible chart appears to answer the user question, the backend loads the
+chart's query context and executes it through Superset's chart data command.
+
+The implementation applies active dashboard filters directly to the chart query
+object before executing it. This prevents the assistant from using unfiltered
+chart data when the dashboard is filtered.
+
+Chart artifacts contain:
+
+```json
+{
+  "type": "chart_data",
+  "title": "Quarterly Sales",
+  "viz_type": "echarts_timeseries_bar",
+  "dataset_name": "cleaned_sales_data",
+  "columns": [{ "name": "order_date", "type": "object" }],
+  "rows": [{ "order_date": "2003-01-01", "revenue": 12345.67 }],
+  "row_count": 4
+}
+```
+
+If active filters are applied, the chatbot does not render the unfiltered Explore
+iframe preview. This avoids showing a chart preview that does not match the
+filtered data used for the answer.
+
+## SQL Generation And Execution
+
+When visible chart data is insufficient, the backend generates one read-only SQL
+query using the LLM and executes it using the configured Superset database.
+
+The SQL prompt includes:
+
+- Dataset table/source name.
+- Schema/catalog.
+- Database engine.
+- Columns and types.
+- Metrics.
+- Virtual dataset SQL when applicable.
+- Active and available dashboard filters.
+- User request.
+- Row limit.
+
+Safety rules:
+
+- Only `SELECT` or `WITH` queries are allowed.
+- Mutating statements are rejected.
+- Multiple statements are rejected.
+- SQL is parsed and cleaned before execution.
+- Results are limited by `CHATBOT_SQL_ROW_LIMIT` unless aggregate-only.
+- Failed SQL can be repaired once by the LLM using the database error message.
+
+Execution now triggers for normal business questions such as:
+
+- `quarterwise revenue for Canada`
+- `monthwise sales for Philippines`
+- `products sold for Vintage Cars in BC state`
+- `what is revenue for Planes and Classic Cars in BC state`
+
+## Chart-First Versus SQL Fallback
+
+The assistant follows this routing model:
+
+1. If the question is not analytics-related, return a scoped refusal.
+2. If the user asks a greeting, return a short greeting and do not inspect charts.
+3. Build dashboard/chart/dataset/filter context.
+4. Try chart data artifacts when chart rows can answer the question.
+5. If chart artifacts do not contain the requested conditions, generate SQL.
+6. Execute SQL for business metric questions.
+7. Send final answer grounded in artifact rows.
+
+This supports the intended rule:
+
+- If data already exists in chart data, use chart data.
+- If the requested answer is not directly available, use SQL Lab style execution.
+
+## Follow-Up Resolver
+
+Business users often ask short follow-ups such as:
+
+```text
+i want quarterwise revenue for canada
+what about philippines
+give me monthwise
+```
+
+A resolver rewrites follow-up fragments before routing, chart lookup, SQL
+generation, and final answer generation.
+
+Example internal rewrite:
+
+```text
+Continue this previous analytics request: i want quarterwise revenue for canada
+Apply this follow-up/change and answer only that follow-up: give me monthwise
+```
+
+The resolver handles phrases like:
+
+- `what about ...`
+- `how about ...`
+- `give me ...`
+- `show me ...`
+- `compare with ...`
+- `compared to ...`
+- `same`
+- `again`
+- `monthwise`
+- `quarterwise`
+- `yearwise`
+- `daily`
+- `weekly`
+- `breakdown by ...`
+- `split by ...`
+
+This prevents short follow-ups from being rejected as out of scope and keeps the
+metric/filter context from the previous analytics request.
+
+## Business-Facing Answer Policy
+
+The final answer prompt is intentionally written for business users.
+
+The assistant should:
+
+- Answer directly from supplied evidence.
+- Use plain business language.
+- Format tables with GitHub-flavored markdown tables.
+- Format percentages as percentages with one or two decimals.
+- Use compact tables instead of long arrow chains for multi-year values.
+- Cite visible chart/source names when useful.
+- Hide implementation details.
+- Avoid internal IDs, SQL, table names, schema names, column identifiers, payloads,
+  JSON, artifacts, and technical errors unless the user explicitly asks.
+- Refuse unrelated questions such as politics, general biography, or news.
+
+## Follow-Up Questions
+
+Follow-up question chips are generated by the LLM after each response. The prompt
+asks for exactly four concise, dashboard-relevant business questions as JSON.
+
+The follow-ups use:
+
+- Latest user request.
+- Assistant answer.
+- Context summary.
+- Business context cards.
+- Artifact rows.
+
+The fallback suggestions are still available if the LLM fails to return valid
+JSON.
+
+## Frontend UI
+
+The chatbot UI is implemented as a floating assistant in
+`superset-frontend/src/features/chatbot/Chatbot.tsx`.
+
+Key UI behavior:
+
+- Floating launcher button.
+- Docked chat panel.
+- Expand/collapse mode.
+- Close button.
+- Header styled with the purple brand treatment.
+- Initial greeting: `Hello! I’m here to help you explore this dashboard, understand charts, and get insights from your data.`
+- Thinking/loading text while waiting.
+- Thinking disappears when streaming starts.
+- Typewriter-style rendering for streamed responses.
+- Faster text rendering buffer for a more natural streaming feel.
+- Markdown rendering for paragraphs, bullets, headings, and pipe tables.
+- Properly formatted data tables.
+- Source/reference cards hidden by default where appropriate.
+- Query details hidden by default.
+- Follow-up question chips after responses.
+- No duplicate in-chat chatbot launcher icon inside source cards.
+
+## Branding
+
+Custom branding was added through Superset config and static assets.
+
+```python
+FAVICONS = [{"href": "/static/assets/images/favicon.png"}]
+APP_ICON = "/static/assets/images/logo.png"
+```
+
+Logo theme tokens:
+
+```python
+"brandLogoMargin": "0",
+"brandLogoHeight": "45px",
+```
+
+Assets:
+
+```text
+superset/static/assets/images/logo.png
+superset/static/assets/images/favicon.png
+superset-frontend/src/assets/images/logo.png
+superset-frontend/src/assets/images/favicon.png
+```
+
+## mCollect-Inspired Theme
+
+Superset's default theme tokens were adjusted to follow the provided mCollect
+brand reference while keeping the chatbot UI intact.
+
+Main token changes:
+
+```python
+"colorPrimary": "#783596",
+"colorPrimaryHover": "#8F45AA",
+"colorPrimaryActive": "#5F267A",
+"colorLink": "#0B8F9C",
+"colorLinkHover": "#13A9B7",
+"colorLinkActive": "#08737D",
+"colorSuccess": "#69B83F",
+"colorInfo": "#13A9B7",
+"colorBgLayout": "#FAF8FC",
+"colorBgContainer": "#FFFFFF",
+"colorFillSecondary": "#F2ECF6",
+"colorFillTertiary": "#F7F1FA",
+"colorBorder": "#DED2E7",
+"colorBorderSecondary": "#EEE6F3",
+"colorText": "#24142D",
+"colorTextSecondary": "#65536E",
+"colorTextTertiary": "#8A7892",
+"controlItemBgHover": "#F3EAF8",
+"controlItemBgActive": "#E9F7EF",
+"borderRadius": 8,
+"borderRadiusLG": 10,
+"borderRadiusSM": 6,
+```
+
+## Horizontal Scrollbar Fix
+
+The root browser horizontal scrollbar was removed by adding root overflow control
+to `GlobalStyles.tsx`:
+
+```css
+html,
+body,
+#app {
+  height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+```
+
+This hides accidental page-level x-overflow while preserving internal table scroll
+containers.
+
+## Docker Compose Runtime
+
+The current local development flow uses Docker Compose services including:
+
+- `superset`
+- `superset-node`
+- `superset-worker`
+- `superset-worker-beat`
+- `superset-websocket`
+- `db`
+- `redis`
+- local vLLM-compatible provider at `http://10.10.0.10:11434/v1`
+
+Useful commands:
+
+```bash
+docker compose restart superset
+
+docker compose restart superset-node
+
+curl -fsS http://127.0.0.1:8088/health
+```
+
+Frontend is served through the node dev server on:
+
+```text
+http://localhost:9010/
+```
+
+Superset backend health is checked on:
+
+```text
+http://localhost:8088/health
+```
+
+## Known Limitations And Production Hardening Items
+
+The implementation is functional, but these areas should be strengthened before a
+production rollout:
+
+1. Add automated backend tests for follow-up resolution, SQL routing, filter
+   merging, SQL safety, and out-of-scope refusal.
+2. Add frontend unit tests for streaming rendering, table formatting, expanded
+   state, source card behavior, and follow-up chips.
+3. Add structured audit logging for executed chatbot SQL, including user,
+   dashboard, dataset, and execution status.
+4. Add request rate limiting and per-user concurrency limits.
+5. Add stricter SQL validation by database dialect.
+6. Add a SQL dry-run or explain step when database support is available.
+7. Add allowlists for datasets/databases that the chatbot may query.
+8. Add an admin UI for chatbot settings instead of only environment/config values.
+9. Add clearer user-facing error messages for SQL failure without exposing raw
+   database errors.
+10. Add telemetry counters for chart answers, SQL answers, failed SQL, repaired
+    SQL, LLM failures, and out-of-scope responses.
+11. Add caching for repeated schema/context reads.
+12. Add stronger conflict handling when active filters and explicit user filters
+    target the same semantic field.
+13. Add a durable conversation store if chat history should survive page reloads.
+14. Add stricter prompt-injection defenses around dashboard markdown/text fields.
+15. Add a permission review for SQL execution, ensuring it respects Superset RBAC,
+    dataset access, database access, and row-level security expectations.
+
+## Operational Notes
+
+- Provider credentials remain server-side.
+- The chatbot uses the logged-in Superset session and protected endpoints.
+- Generated SQL is read-only and limited.
+- Business users should not see SQL or technical identifiers unless they ask for
+  technical details.
+- Browser hard refresh may be required after frontend/theme/static asset changes.
+- Favicon changes may require cache clear or incognito browser due to browser
+  favicon caching.

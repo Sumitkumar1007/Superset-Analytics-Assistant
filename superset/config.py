@@ -355,7 +355,7 @@ AUTH_RATE_LIMIT = "5 per second"
 APP_NAME = "Superset"
 
 # Specify the App icon
-APP_ICON = "/static/assets/images/superset-logo-horiz.png"
+APP_ICON = "/static/assets/images/logo.png"
 
 # Specify where clicking the logo would take the user'
 # Default value of None will take you to '/superset/welcome'
@@ -549,6 +549,9 @@ DEFAULT_FEATURE_FLAGS: dict[str, bool] = {
     # Enables experimental tabs UI for Alerts and Reports
     # @lifecycle: development
     "ALERT_REPORT_TABS": False,
+    # Enable in-app AI chatbot
+    # @lifecycle: development
+    "CHATBOT": False,
     # Enables experimental chart plugins
     # @lifecycle: development
     "CHART_PLUGINS_EXPERIMENTAL": False,
@@ -865,6 +868,25 @@ GET_FEATURE_FLAGS_FUNC: Callable[[dict[str, bool]], dict[str, bool]] | None = No
 # callable when the config key is set, so don't use both GET_FEATURE_FLAGS_FUNC
 # and IS_FEATURE_ENABLED_FUNC in conjunction.
 IS_FEATURE_ENABLED_FUNC: Callable[[str, bool | None], bool] | None = None
+
+# ---------------------------------------------------
+# Chatbot
+# ---------------------------------------------------
+CHATBOT_API_BASE_URL = os.environ.get(
+    "CHATBOT_API_BASE_URL", "http://10.10.0.10:11434/v1"
+)
+CHATBOT_API_KEY = os.environ.get("CHATBOT_API_KEY", "")
+CHATBOT_MODEL = os.environ.get("CHATBOT_MODEL", "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8")
+CHATBOT_REQUEST_TIMEOUT = int(os.environ.get("CHATBOT_REQUEST_TIMEOUT", "90"))
+CHATBOT_MAX_MESSAGE_CHARS = int(os.environ.get("CHATBOT_MAX_MESSAGE_CHARS", "4000"))
+CHATBOT_MAX_RESPONSE_TOKENS = int(os.environ.get("CHATBOT_MAX_RESPONSE_TOKENS", "1200"))
+CHATBOT_TEMPERATURE = float(os.environ.get("CHATBOT_TEMPERATURE", "0.2"))
+CHATBOT_ENABLE_SQL_EXECUTION = (
+    os.environ.get("CHATBOT_ENABLE_SQL_EXECUTION", "true").lower() == "true"
+)
+CHATBOT_SQL_ROW_LIMIT = int(os.environ.get("CHATBOT_SQL_ROW_LIMIT", "25"))
+CHATBOT_SQL_TIMEOUT = int(os.environ.get("CHATBOT_SQL_TIMEOUT", "20"))
+
 # A function that expands/overrides the frontend `bootstrap_data.common` object.
 # Can be used to implement custom frontend functionality,
 # or dynamically change certain configs.
@@ -925,19 +947,38 @@ THEME_DEFAULT: Theme = {
         "brandAppName": APP_NAME,
         "brandLogoAlt": "Apache Superset",
         "brandLogoUrl": APP_ICON,
-        "brandLogoMargin": "18px 0",
+        "brandLogoMargin": "0",
         "brandLogoHref": "/",
-        "brandLogoHeight": "24px",
+        "brandLogoHeight": "45px",
         # Spinner
         "brandSpinnerUrl": None,
         "brandSpinnerSvg": None,
         # Default colors
-        "colorPrimary": "#2893B3",  # NOTE: previous lighter primary color was #20a7c9 # noqa: E501
-        "colorLink": "#2893B3",
-        "colorError": "#e04355",
-        "colorWarning": "#fcc700",
-        "colorSuccess": "#5ac189",
-        "colorInfo": "#66bcfe",
+        "colorPrimary": "#783596",
+        "colorPrimaryHover": "#8F45AA",
+        "colorPrimaryActive": "#5F267A",
+        "colorLink": "#0B8F9C",
+        "colorLinkHover": "#13A9B7",
+        "colorLinkActive": "#08737D",
+        "colorError": "#D94A5E",
+        "colorWarning": "#F2B705",
+        "colorSuccess": "#69B83F",
+        "colorInfo": "#13A9B7",
+        "colorBgLayout": "#FAF8FC",
+        "colorBgContainer": "#FFFFFF",
+        "colorBgElevated": "#FFFFFF",
+        "colorFillSecondary": "#F2ECF6",
+        "colorFillTertiary": "#F7F1FA",
+        "colorBorder": "#DED2E7",
+        "colorBorderSecondary": "#EEE6F3",
+        "colorText": "#24142D",
+        "colorTextSecondary": "#65536E",
+        "colorTextTertiary": "#8A7892",
+        "controlItemBgHover": "#F3EAF8",
+        "controlItemBgActive": "#E9F7EF",
+        "borderRadius": 8,
+        "borderRadiusLG": 10,
+        "borderRadiusSM": 6,
         # Fonts
         "fontUrls": [],
         "fontFamily": "Inter, Helvetica, Arial, sans-serif",

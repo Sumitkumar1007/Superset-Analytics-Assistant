@@ -25,6 +25,7 @@ import {
 } from 'react-router-dom';
 import { bindActionCreators } from 'redux';
 import { css } from '@apache-superset/core/theme';
+import { FeatureFlag, isFeatureEnabled } from '@superset-ui/core';
 import { Layout, Loading } from '@superset-ui/core/components';
 import { setupAGGridModules } from '@superset-ui/core/components/ThemedAgGridReact';
 import { ErrorBoundary } from 'src/components';
@@ -39,6 +40,7 @@ import setupCodeOverrides from 'src/setup/setupCodeOverrides';
 import { logEvent } from 'src/logger/actions';
 import { store } from 'src/views/store';
 import ExtensionsStartup from 'src/extensions/ExtensionsStartup';
+import Chatbot from 'src/features/chatbot';
 import { RootContextProviders } from './RootContextProviders';
 import { ScrollToTop } from './ScrollToTop';
 
@@ -105,6 +107,7 @@ const App = () => (
           ))}
         </Switch>
       </ExtensionsStartup>
+      {isFeatureEnabled(FeatureFlag.Chatbot) && <Chatbot />}
       <ToastContainer />
     </RootContextProviders>
   </Router>

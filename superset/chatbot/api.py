@@ -16,7 +16,6 @@
 # under the License.
 from __future__ import annotations
 
-import json
 import logging
 import math
 import re
@@ -25,7 +24,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 import requests
-from flask import Response, current_app, request, stream_with_context
+from flask import current_app, request, Response, stream_with_context
 from flask_appbuilder.api import expose, protect, safe
 from flask_login import current_user
 from sqlalchemy import desc, or_
@@ -40,6 +39,7 @@ from superset.extensions import db, event_logger
 from superset.models.dashboard import Dashboard
 from superset.models.slice import Slice
 from superset.sql.parse import SQLScript
+from superset.utils import json
 from superset.views.base_api import BaseSupersetApi, requires_json, statsd_metrics
 
 logger = logging.getLogger(__name__)
@@ -183,7 +183,10 @@ class ChatbotRestApi(BaseSupersetApi):
             return self.response(
                 200,
                 result={
-                    "message": "Hello! I’m here to help you explore this dashboard, understand charts, and get insights from your data.",
+                    "message": (
+                        "Hello! I’m here to help you explore this dashboard, "
+                        "understand charts, and get insights from your data."
+                    ),
                     "configured": True,
                     "context_summary": "",
                     "cards": [],
@@ -277,7 +280,9 @@ class ChatbotRestApi(BaseSupersetApi):
     @requires_json
     @statsd_metrics
     @event_logger.log_this_with_context(
-        action=lambda self, *args, **kwargs: f"{self.__class__.__name__}.message_stream",
+        action=lambda self, *args, **kwargs: (
+            f"{self.__class__.__name__}.message_stream"
+        ),
         log_to_statsd=True,
     )
     def message_stream(self) -> Response:
@@ -299,7 +304,10 @@ class ChatbotRestApi(BaseSupersetApi):
         if self._is_greeting(message):
             return Response(
                 self._stream_static_response(
-                    message="Hello! I’m here to help you explore this dashboard, understand charts, and get insights from your data.",
+                    message=(
+                        "Hello! I’m here to help you explore this dashboard, "
+                        "understand charts, and get insights from your data."
+                    ),
                     cards=[],
                     artifacts=[],
                     suggestions=[],
@@ -421,7 +429,8 @@ class ChatbotRestApi(BaseSupersetApi):
         if len(terms) > 7:
             return False
         has_metric = any(
-            term in {
+            term
+            in {
                 "revenue",
                 "sales",
                 "sold",
@@ -435,7 +444,8 @@ class ChatbotRestApi(BaseSupersetApi):
             for term in terms
         )
         has_shape_change = any(
-            term in {
+            term
+            in {
                 "monthwise",
                 "monthly",
                 "quarterwise",
@@ -510,11 +520,15 @@ class ChatbotRestApi(BaseSupersetApi):
             )
         return turns
 
-    def _dashboard_filter_state(self, page_context: PageContext) -> dict[str, Any] | None:
+    def _dashboard_filter_state(
+        self, page_context: PageContext
+    ) -> dict[str, Any] | None:
         dashboard_match = re.search(
             r"/superset/dashboard/(?P<identifier>\d+)/?", page_context.pathname
         )
-        native_filters_key = self._query_param(page_context.search, "native_filters_key")
+        native_filters_key = self._query_param(
+            page_context.search, "native_filters_key"
+        )
         if not dashboard_match or not native_filters_key:
             return None
 
@@ -538,7 +552,10 @@ class ChatbotRestApi(BaseSupersetApi):
             logger.info("Unable to load dashboard filter state: %s", ex)
             return None
 
-    def _filter_state_summary(self, filter_state: dict[str, Any] | None) -> str:
+    def _filter_state_summary(  # noqa: C901
+        self,
+        filter_state: dict[str, Any] | None,
+    ) -> str:
         if not filter_state:
             return ""
 
@@ -723,7 +740,7 @@ class ChatbotRestApi(BaseSupersetApi):
                     for chart in list(dashboard.slices)[:10]
                 )
 
-        if (chart_id := self._query_param(page_context.search, "slice_id")):
+        if chart_id := self._query_param(page_context.search, "slice_id"):
             chart = ChartDAO.find_by_id(chart_id)
             if chart:
                 cards.append(self._chart_card(chart, source="current explore chart"))
@@ -744,7 +761,9 @@ class ChatbotRestApi(BaseSupersetApi):
         )
         chart_query = (
             db.session.query(Slice)
-            .filter(or_(Slice.slice_name.ilike(like), Slice.datasource_name.ilike(like)))
+            .filter(
+                or_(Slice.slice_name.ilike(like), Slice.datasource_name.ilike(like))
+            )
             .order_by(desc(Slice.changed_on))
             .limit(3)
         )
@@ -845,7 +864,9 @@ class ChatbotRestApi(BaseSupersetApi):
             "type": "dataset",
             "id": dataset.id,
             "title": dataset.table_name,
-            "subtitle": dataset.database.database_name if dataset.database else "Dataset",
+            "subtitle": dataset.database.database_name
+            if dataset.database
+            else "Dataset",
             "url": dataset.explore_url,
             "source": source,
             "metadata": {
@@ -923,7 +944,7 @@ class ChatbotRestApi(BaseSupersetApi):
             card_type = str(card.get("type"))
             counts[card_type] = counts.get(card_type, 0) + 1
         count_text = ", ".join(f"{count} {kind}" for kind, count in counts.items())
-        if (filter_text := self._filter_state_summary(filter_state)):
+        if filter_text := self._filter_state_summary(filter_state):
             return (
                 f"Page: {page}. Context found: {count_text or 'none'}. "
                 f"Active filters: {filter_text}."
@@ -939,7 +960,9 @@ class ChatbotRestApi(BaseSupersetApi):
         artifact = artifacts[0] if artifacts else {}
         chart = next((card for card in cards if card.get("type") == "chart"), None)
         dataset = next((card for card in cards if card.get("type") == "dataset"), None)
-        dashboard = next((card for card in cards if card.get("type") == "dashboard"), None)
+        dashboard = next(
+            (card for card in cards if card.get("type") == "dashboard"), None
+        )
 
         title = str(
             artifact.get("title")
@@ -949,10 +972,18 @@ class ChatbotRestApi(BaseSupersetApi):
             or "this data"
         )
         columns = self._artifact_column_names(artifact)
-        dimensions = [column for column in columns if not self._looks_numeric_column(column)]
+        dimensions = [
+            column for column in columns if not self._looks_numeric_column(column)
+        ]
         metrics = [column for column in columns if self._looks_numeric_column(column)]
-        dimension = self._humanize_identifier(dimensions[0]) if dimensions else "segment"
-        metric = self._humanize_identifier(metrics[0]) if metrics else self._metric_from_message(message)
+        dimension = (
+            self._humanize_identifier(dimensions[0]) if dimensions else "segment"
+        )
+        metric = (
+            self._humanize_identifier(metrics[0])
+            if metrics
+            else self._metric_from_message(message)
+        )
 
         if artifact:
             suggestions = [
@@ -1022,7 +1053,9 @@ class ChatbotRestApi(BaseSupersetApi):
 
     def _humanize_identifier(self, value: str) -> str:
         normalized = value.strip().strip('"')
-        normalized = re.sub(r"^#\s*of\s+", "number of ", normalized, flags=re.IGNORECASE)
+        normalized = re.sub(
+            r"^#\s*of\s+", "number of ", normalized, flags=re.IGNORECASE
+        )
         normalized = normalized.replace("_", " ")
         normalized = re.sub(r"\s+", " ", normalized).strip()
         return normalized or "value"
@@ -1230,7 +1263,8 @@ class ChatbotRestApi(BaseSupersetApi):
         prompt = (
             "Create exactly 4 concise follow-up questions for a business user. "
             "They must be directly related to the latest Superset analytics answer, "
-            "the current dashboard, visible chart context, and available business data. "
+            "the current dashboard, visible chart context, and available "
+            "business data. "
             "Write them in plain business language. Do not ask about unrelated "
             "people, politics, news, or general topics. Do not mention internal IDs, "
             "SQL, table names, schema names, column identifiers, or dataset names. "
@@ -1269,7 +1303,12 @@ class ChatbotRestApi(BaseSupersetApi):
             data = response.json()
             content = str(data["choices"][0]["message"].get("content") or "")
             suggestions = self._parse_suggestion_list(content)
-        except (KeyError, TypeError, json.JSONDecodeError, requests.RequestException) as ex:
+        except (
+            KeyError,
+            TypeError,
+            json.JSONDecodeError,
+            requests.RequestException,
+        ) as ex:
             logger.info("Chatbot follow-up generation failed: %s", ex)
             return fallback
 
@@ -1319,7 +1358,9 @@ class ChatbotRestApi(BaseSupersetApi):
             )
         return business_cards
 
-    def _business_artifacts(self, artifacts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _business_artifacts(
+        self, artifacts: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
         business_artifacts: list[dict[str, Any]] = []
         for artifact in artifacts:
             business_artifacts.append(
@@ -1367,7 +1408,9 @@ class ChatbotRestApi(BaseSupersetApi):
             self._dashboard_filter_context(page_context, filter_state),
             default=str,
         )[:MAX_CONTEXT_CHARS]
-        conversation_json = json.dumps(conversation, default=str)[:MAX_CONVERSATION_CHARS]
+        conversation_json = json.dumps(conversation, default=str)[
+            :MAX_CONVERSATION_CHARS
+        ]
         system_prompt = self._system_prompt()
         user_content = (
             f"Superset user: {username}\n"
@@ -1398,30 +1441,38 @@ class ChatbotRestApi(BaseSupersetApi):
             "Ground answers in the supplied dashboard, chart, and result context, "
             "but do not expose implementation details. Do not mention internal IDs, "
             "database names, schema names, table names, column identifiers, SQL, "
-            "queries, artifacts, payloads, JSON, viz types, or technical errors unless "
-            "the user explicitly asks for technical details. Translate field names into "
+            "queries, artifacts, payloads, JSON, viz types, or technical "
+            "errors unless "
+            "the user explicitly asks for technical details. Translate field "
+            "names into "
             "plain business language. Refuse unrelated requests outside dashboards, "
             "business metrics, filters, charts, and the data being viewed. If context "
-            "is missing, ask for the dashboard, chart, or business metric. Use supplied "
+            "is missing, ask for the dashboard, chart, or business metric. Use "
+            "supplied "
             "result rows silently as evidence. Use recent conversation only to resolve "
-            "follow-up references like it, that chart, previous result, or same metric. "
+            "follow-up references like it, that chart, previous result, or "
+            "same metric. "
             "The latest user request has priority. When data directly answers the "
-            "question, state the answer first and cite the visible chart name when useful. "
+            "question, state the answer first and cite the visible chart name "
+            "when useful. "
             "Do not invent breakdown rows. If the evidence contains only one combined "
             "aggregate value, say it is combined and do not present it as separate "
             "values for multiple categories. "
-            "Do not claim that you changed a dashboard or created a chart. Format answers "
+            "Do not claim that you changed a dashboard or created a chart. "
+            "Format answers "
             "with short markdown sections, bullets, and GitHub-flavored markdown pipe "
             "tables for row data. For percentages, show one or two decimal places and "
             "include the percent sign. For changes between percentages, say percentage "
-            "points, abbreviated pp only after first use. For multi-year or multi-segment "
+            "points, abbreviated pp only after first use. For multi-year or "
+            "multi-segment "
             "values, prefer a compact table instead of long arrow chains in bullets. "
-            "Do not imitate tables with spaces, tabs, or plain aligned text. If the user "
+            "Do not imitate tables with spaces, tabs, or plain aligned text. If "
+            "the user "
             "is greeting you or making small talk, respond "
             "briefly and do not discuss charts. Prefer concrete business next steps."
         )
 
-    def _build_artifacts(
+    def _build_artifacts(  # noqa: C901
         self,
         message: str,
         page_context: PageContext,
@@ -1468,10 +1519,9 @@ class ChatbotRestApi(BaseSupersetApi):
         if not sql_artifact.get("sql"):
             return []
 
-        if (
-            current_app.config["CHATBOT_ENABLE_SQL_EXECUTION"]
-            and SQL_EXECUTION_RE.search(message)
-        ):
+        if current_app.config[
+            "CHATBOT_ENABLE_SQL_EXECUTION"
+        ] and SQL_EXECUTION_RE.search(message):
             self._execute_sql_artifact(sql_artifact, dataset)
             if self._sql_artifact_failed(sql_artifact):
                 repaired_artifact = self._repair_sql_artifact(
@@ -1596,7 +1646,7 @@ class ChatbotRestApi(BaseSupersetApi):
             query.filter = query_filters
         return applied
 
-    def _query_context_filters(
+    def _query_context_filters(  # noqa: C901
         self,
         filter_state: dict[str, Any],
     ) -> list[dict[str, Any]]:
@@ -1678,8 +1728,7 @@ class ChatbotRestApi(BaseSupersetApi):
                     return rows
             if isinstance(data, list):
                 rows = [
-                    row if isinstance(row, dict) else {"value": row}
-                    for row in data
+                    row if isinstance(row, dict) else {"value": row} for row in data
                 ]
                 self._sanitize_rows(rows)
                 return rows
@@ -1873,11 +1922,14 @@ class ChatbotRestApi(BaseSupersetApi):
             "explanation. Use only SELECT or WITH. Do not use INSERT, UPDATE, "
             "DELETE, DROP, ALTER, CREATE, CTAS, or multiple statements. Use only "
             "the provided dataset, columns, and metrics. Fix the SQL using the "
-            "database error and preserve all available or active dashboard filters provided in "
-            "Dashboard filters JSON. Prefer simple SELECT/GROUP BY/ORDER BY patterns over "
+            "database error and preserve all available or active dashboard "
+            "filters provided in "
+            "Dashboard filters JSON. Prefer simple SELECT/GROUP BY/ORDER BY "
+            "patterns over "
             "UNION/INTERSECT/EXCEPT unless strictly necessary. Add a LIMIT no higher "
             "than the configured limit unless the query is aggregate-only. If the "
-            "user asked for multiple categories, include the category columns in SELECT "
+            "user asked for multiple categories, include the category columns "
+            "in SELECT "
             "and GROUP BY; do not return one combined total unless requested. Explicit "
             "user conditions override active dashboard filter values when they target "
             "the same business field. If it "
@@ -1886,7 +1938,8 @@ class ChatbotRestApi(BaseSupersetApi):
         user_content = (
             f"Current page: {page_context.pathname}\n"
             f"Context summary: {context_summary}\n"
-            f"Dataset JSON: {json.dumps(self._dataset_sql_context(dataset), default=str)}\n"
+            "Dataset JSON: "
+            f"{json.dumps(self._dataset_sql_context(dataset), default=str)}\n"
             f"Dashboard filters JSON: {json.dumps(filter_context, default=str)}\n"
             f"Row limit: {row_limit}\n"
             f"User request: {message}\n"
@@ -1907,7 +1960,9 @@ class ChatbotRestApi(BaseSupersetApi):
         sql = self._clean_sql(str(payload.get("sql", "")))
         return {
             "type": "sql",
-            "title": str(payload.get("title") or artifact.get("title") or "SQL preview"),
+            "title": str(
+                payload.get("title") or artifact.get("title") or "SQL preview"
+            ),
             "dataset_id": dataset.id,
             "dataset_name": dataset.table_name,
             "database_id": dataset.database.id if dataset.database else None,
@@ -1944,7 +1999,8 @@ class ChatbotRestApi(BaseSupersetApi):
             "active dashboard filter values when they target the same business field. "
             "When the user mentions an available "
             "filter name such as State, use that filter's target column even if no "
-            "active filter value is selected. For text conditions, use case-insensitive "
+            "active filter value is selected. For text conditions, use "
+            "case-insensitive "
             "matching and correct obvious spelling variants, such as Qweensland to "
             "Queensland. For business "
             "phrases like products sold, items sold, quantity sold, or total sold, "
@@ -1958,7 +2014,8 @@ class ChatbotRestApi(BaseSupersetApi):
             "requested calendar year. Prefer simple SELECT, GROUP BY, ORDER BY, "
             "window functions, and CASE expressions over UNION, INTERSECT, or "
             "EXCEPT unless strictly necessary. Add a LIMIT no higher than the "
-            "configured limit unless the query is aggregate-only. If the request cannot be "
+            "configured limit unless the query is aggregate-only. If the "
+            "request cannot be "
             "answered from the dataset, return an empty sql string."
         )
         user_content = (
@@ -2102,14 +2159,11 @@ class ChatbotRestApi(BaseSupersetApi):
 
             if isinstance(data, list):
                 rows = [
-                    row if isinstance(row, dict) else {"value": row}
-                    for row in data
+                    row if isinstance(row, dict) else {"value": row} for row in data
                 ]
                 self._sanitize_rows(rows)
                 columns = (
-                    [{"name": key, "type": "object"} for key in rows[0]]
-                    if rows
-                    else []
+                    [{"name": key, "type": "object"} for key in rows[0]] if rows else []
                 )
                 return rows, columns, execution_time
 

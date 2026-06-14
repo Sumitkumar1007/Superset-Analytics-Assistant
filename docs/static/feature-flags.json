@@ -22,6 +22,12 @@
         "description": "Enables experimental chart plugins"
       },
       {
+        "name": "CHATBOT",
+        "default": false,
+        "lifecycle": "development",
+        "description": "Enable in-app AI chatbot"
+      },
+      {
         "name": "CSV_UPLOAD_PYARROW_ENGINE",
         "default": false,
         "lifecycle": "development",

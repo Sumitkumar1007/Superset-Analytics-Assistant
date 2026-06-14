@@ -114,14 +114,21 @@ const cardTypeLabel = {
   dataset: t('Dataset'),
 };
 
-const assistantBrand = {
-  plum: '#74358f',
-  plumDark: '#512062',
-  plumSoft: '#f4edf7',
-  green: '#75b843',
-  greenSoft: '#edf8e7',
-  ink: '#21182a',
-};
+function assistantBrand(theme: ReturnType<typeof useTheme>) {
+  return {
+    plum: theme.colorPrimary,
+    plumDark: theme.colorPrimaryActive,
+    plumSoft: theme.colorPrimaryBg,
+    green: theme.colorSuccess,
+    greenSoft: theme.colorSuccessBg,
+    ink: theme.colorText,
+    border: theme.colorBorderSecondary,
+    panel: theme.colorBgLayout,
+    shadow: theme.boxShadowSecondary,
+    shadowStrong: theme.boxShadow,
+    lightOverlay: theme.colorPrimaryBorderHover,
+  };
+}
 
 function pageContext() {
   return {
@@ -166,6 +173,7 @@ function recentConversation(messages: ChatMessage[]): ConversationTurn[] {
 
 export default function Chatbot() {
   const theme = useTheme();
+  const brand = assistantBrand(theme);
   const hideChatbot = isStandalonePreview();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -478,11 +486,11 @@ export default function Chatbot() {
         <div
           key={evidenceKey}
           css={css`
-            border: 1px solid rgba(116, 53, 143, 0.14);
+            border: 1px solid ${brand.border};
             border-radius: ${theme.sizeUnit * 3}px;
             margin-top: ${theme.sizeUnit * 2}px;
             background: ${theme.colorBgContainer};
-            box-shadow: 0 8px 20px rgba(33, 24, 42, 0.04);
+            box-shadow: ${brand.shadow};
             overflow: hidden;
           `}
         >
@@ -493,7 +501,7 @@ export default function Chatbot() {
               justify-content: space-between;
               gap: ${theme.sizeUnit * 2}px;
               padding: ${theme.sizeUnit * 3}px;
-              background: ${assistantBrand.greenSoft};
+              background: ${brand.greenSoft};
             `}
           >
             <div
@@ -520,7 +528,7 @@ export default function Chatbot() {
               css={css`
                 border-color: transparent;
                 background: ${theme.colorBgContainer};
-                color: ${assistantBrand.plum};
+                color: ${brand.plum};
                 font-weight: ${theme.fontWeightStrong};
               `}
               onClick={() =>
@@ -565,11 +573,11 @@ export default function Chatbot() {
       <div
         key={evidenceKey}
         css={css`
-          border: 1px solid rgba(116, 53, 143, 0.14);
+          border: 1px solid ${brand.border};
           border-radius: ${theme.sizeUnit * 3}px;
           margin-top: ${theme.sizeUnit * 2}px;
           background: ${theme.colorBgContainer};
-          box-shadow: 0 8px 20px rgba(33, 24, 42, 0.04);
+          box-shadow: ${brand.shadow};
           overflow: hidden;
         `}
       >
@@ -580,7 +588,7 @@ export default function Chatbot() {
             justify-content: space-between;
             gap: ${theme.sizeUnit * 2}px;
             padding: ${theme.sizeUnit * 3}px;
-            background: ${assistantBrand.greenSoft};
+            background: ${brand.greenSoft};
           `}
         >
           <div
@@ -627,7 +635,7 @@ export default function Chatbot() {
               css={css`
                 border-color: transparent;
                 background: ${theme.colorBgContainer};
-                color: ${assistantBrand.plum};
+                color: ${brand.plum};
                 font-weight: ${theme.fontWeightStrong};
               `}
               onClick={() =>
@@ -706,14 +714,14 @@ export default function Chatbot() {
             height: ${theme.sizeUnit * 14}px;
             border-radius: 50%;
             padding: 0;
-            background: ${assistantBrand.plum};
-            border-color: ${assistantBrand.plum};
-            box-shadow: 0 14px 34px rgba(81, 32, 98, 0.34);
+            background: ${brand.plum};
+            border-color: ${brand.plum};
+            box-shadow: ${brand.shadowStrong};
 
             &:hover,
             &:focus {
-              background: ${assistantBrand.plumDark};
-              border-color: ${assistantBrand.plumDark};
+              background: ${brand.plumDark};
+              border-color: ${brand.plumDark};
             }
           `}
         >
@@ -737,10 +745,10 @@ export default function Chatbot() {
           : `min(520px, calc(100vw - ${theme.sizeUnit * 8}px))`};
         display: flex;
         flex-direction: column;
-        background: #fbfafc;
-        border: 1px solid rgba(116, 53, 143, 0.18);
+        background: ${brand.panel};
+        border: 1px solid ${brand.border};
         border-radius: ${theme.sizeUnit * 4}px;
-        box-shadow: 0 24px 70px rgba(33, 24, 42, 0.22);
+        box-shadow: ${brand.shadowStrong};
         overflow: hidden;
       `}
     >
@@ -751,7 +759,7 @@ export default function Chatbot() {
           justify-content: space-between;
           gap: ${theme.sizeUnit * 3}px;
           padding: ${theme.sizeUnit * 4}px;
-          background: ${assistantBrand.plum};
+          background: ${brand.plum};
           color: ${theme.colorTextLightSolid};
         `}
       >
@@ -771,9 +779,9 @@ export default function Chatbot() {
               width: ${theme.sizeUnit * 9}px;
               height: ${theme.sizeUnit * 9}px;
               border-radius: 50%;
-              background: rgba(255, 255, 255, 0.18);
+              background: ${brand.lightOverlay};
               color: ${theme.colorTextLightSolid};
-              border: 1px solid rgba(255, 255, 255, 0.24);
+              border: 1px solid ${theme.colorTextLightSolid};
               flex: 0 0 auto;
             `}
           >
@@ -787,7 +795,7 @@ export default function Chatbot() {
             <strong>{t('Analytics assistant')}</strong>
             <div
               css={css`
-                color: rgba(255, 255, 255, 0.78);
+                color: ${theme.colorTextLightSolid};
                 font-size: ${theme.fontSizeSM}px;
                 margin-top: ${theme.sizeUnit / 2}px;
               `}
@@ -834,7 +842,7 @@ export default function Chatbot() {
           flex: 1;
           overflow: auto;
           padding: ${theme.sizeUnit * 4}px;
-          background: linear-gradient(180deg, #fbfafc 0%, #ffffff 100%);
+          background: ${brand.panel};
         `}
       >
         {messages.map((message, index) => (
@@ -860,16 +868,16 @@ export default function Chatbot() {
                   padding: ${theme.sizeUnit * 3}px ${theme.sizeUnit * 4}px;
                   border-radius: ${theme.sizeUnit * 4}px;
                   background: ${message.role === 'user'
-                    ? assistantBrand.plumSoft
+                    ? brand.plumSoft
                     : theme.colorBgContainer};
                   border: 1px solid
                     ${message.role === 'user'
-                      ? 'rgba(116, 53, 143, 0.16)'
+                      ? brand.border
                       : theme.colorBorderSecondary};
-                  color: ${assistantBrand.ink};
+                  color: ${brand.ink};
                   box-shadow: ${message.role === 'user'
                     ? 'none'
-                    : '0 8px 22px rgba(33, 24, 42, 0.05)'};
+                    : brand.shadow};
 
                   p {
                     margin: 0 0 ${theme.sizeUnit * 2}px;
@@ -897,7 +905,7 @@ export default function Chatbot() {
                     margin: ${theme.sizeUnit * 3}px 0;
                     border-collapse: separate;
                     border-spacing: 0;
-                    border: 1px solid rgba(116, 53, 143, 0.16);
+                    border: 1px solid ${brand.border};
                     border-radius: ${theme.sizeUnit * 2}px;
                     overflow-x: auto;
                     font-size: ${theme.fontSizeSM}px;
@@ -913,7 +921,7 @@ export default function Chatbot() {
                   th,
                   td {
                     padding: ${theme.sizeUnit * 2}px ${theme.sizeUnit * 3}px;
-                    border-bottom: 1px solid rgba(116, 53, 143, 0.1);
+                    border-bottom: 1px solid ${brand.border};
                     text-align: left;
                     vertical-align: top;
                     white-space: nowrap;
@@ -921,12 +929,12 @@ export default function Chatbot() {
 
                   th:not(:last-child),
                   td:not(:last-child) {
-                    border-right: 1px solid rgba(116, 53, 143, 0.1);
+                    border-right: 1px solid ${brand.border};
                   }
 
                   th {
-                    background: ${assistantBrand.plumSoft};
-                    color: ${assistantBrand.plumDark};
+                    background: ${brand.plumSoft};
+                    color: ${brand.plumDark};
                     font-weight: ${theme.fontWeightStrong};
                   }
 
@@ -940,7 +948,7 @@ export default function Chatbot() {
                   }
 
                   tr:nth-of-type(even) td {
-                    background: rgba(244, 237, 247, 0.45);
+                    background: ${brand.plumSoft};
                   }
                 `}
               >
@@ -953,12 +961,12 @@ export default function Chatbot() {
                 <div
                   key={`${card.type}-${card.id}`}
                   css={css`
-                    border: 1px solid rgba(116, 53, 143, 0.14);
+                    border: 1px solid ${brand.border};
                     border-radius: ${theme.sizeUnit * 3}px;
                     margin-top: ${theme.sizeUnit * 2}px;
                     padding: ${theme.sizeUnit * 3}px;
                     background: ${theme.colorBgContainer};
-                    box-shadow: 0 8px 20px rgba(33, 24, 42, 0.04);
+                    box-shadow: ${brand.shadow};
                   `}
                 >
                   <div
@@ -1058,13 +1066,13 @@ export default function Chatbot() {
                 <div
                   css={css`
                     margin-top: ${theme.sizeUnit * 3}px;
-                    border-top: 1px solid rgba(116, 53, 143, 0.12);
+                    border-top: 1px solid ${brand.border};
                   `}
                 >
                   <div
                     css={css`
                       padding: ${theme.sizeUnit * 3}px 0 ${theme.sizeUnit}px;
-                      color: ${assistantBrand.ink};
+                      color: ${brand.ink};
                       font-weight: ${theme.fontWeightStrong};
                     `}
                   >
@@ -1080,7 +1088,7 @@ export default function Chatbot() {
                         width: 100%;
                         padding: ${theme.sizeUnit * 2}px 0;
                         border: 0;
-                        border-top: 1px solid rgba(116, 53, 143, 0.08);
+                        border-top: 1px solid ${brand.border};
                         background: transparent;
                         color: ${theme.colorTextSecondary};
                         text-align: left;
@@ -1089,7 +1097,7 @@ export default function Chatbot() {
 
                         &:hover,
                         &:focus {
-                          color: ${assistantBrand.plum};
+                          color: ${brand.plum};
                         }
                       `}
                       onClick={() => sendMessage(suggestion)}
@@ -1117,8 +1125,8 @@ export default function Chatbot() {
                 gap: ${theme.sizeUnit * 2}px;
                 padding: ${theme.sizeUnit * 3}px ${theme.sizeUnit * 4}px;
                 border-radius: ${theme.sizeUnit * 5}px;
-                background: ${assistantBrand.greenSoft};
-                color: ${assistantBrand.plum};
+                background: ${brand.greenSoft};
+                color: ${brand.plum};
                 font-weight: ${theme.fontWeightStrong};
               `}
             >
@@ -1144,8 +1152,8 @@ export default function Chatbot() {
                 css={css`
                   border-color: transparent;
                   border-radius: ${theme.sizeUnit * 5}px;
-                  background: ${assistantBrand.greenSoft};
-                  color: ${assistantBrand.plum};
+                  background: ${brand.greenSoft};
+                  color: ${brand.plum};
                   font-weight: ${theme.fontWeightStrong};
                 `}
               >
@@ -1165,7 +1173,7 @@ export default function Chatbot() {
           gap: ${theme.sizeUnit * 2}px;
           padding: ${theme.sizeUnit * 4}px;
           background: ${theme.colorBgContainer};
-          border-top: 1px solid rgba(116, 53, 143, 0.12);
+          border-top: 1px solid ${brand.border};
         `}
       >
         <Input
@@ -1184,14 +1192,14 @@ export default function Chatbot() {
           disabled={!input.trim() || loading}
           css={css`
             border-radius: ${theme.sizeUnit * 6}px;
-            background: ${assistantBrand.plum};
-            border-color: ${assistantBrand.plum};
+            background: ${brand.plum};
+            border-color: ${brand.plum};
             min-width: ${theme.sizeUnit * 18}px;
 
             &:hover,
             &:focus {
-              background: ${assistantBrand.plumDark};
-              border-color: ${assistantBrand.plumDark};
+              background: ${brand.plumDark};
+              border-color: ${brand.plumDark};
             }
           `}
         >

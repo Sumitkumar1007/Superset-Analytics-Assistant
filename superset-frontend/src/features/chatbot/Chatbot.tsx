@@ -171,7 +171,9 @@ export default function Chatbot() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
-      content: t('Hello! I’m here to help you explore this dashboard, understand charts, and get insights from your data.'),
+      content: t(
+        'Hello! I’m here to help you explore this dashboard, understand charts, and get insights from your data.',
+      ),
     },
   ]);
   const [input, setInput] = useState('');
@@ -183,7 +185,9 @@ export default function Chatbot() {
   const typingTimerRef = useRef<number>();
   const typingIdleResolversRef = useRef<(() => void)[]>([]);
 
-  const updateStreamingMessage = (updater: (message: ChatMessage) => ChatMessage) => {
+  const updateStreamingMessage = (
+    updater: (message: ChatMessage) => ChatMessage,
+  ) => {
     setMessages(items => {
       const nextItems = [...items];
       const lastIndex = nextItems.length - 1;
@@ -380,7 +384,9 @@ export default function Chatbot() {
       return [];
     }
     const cards = message.cards || [];
-    const chartCard = cards.find(card => card.type === 'chart' && card.preview_url);
+    const chartCard = cards.find(
+      card => card.type === 'chart' && card.preview_url,
+    );
     return chartCard ? [chartCard] : cards.slice(0, 1);
   };
 
@@ -611,7 +617,9 @@ export default function Chatbot() {
                 white-space: nowrap;
               `}
             >
-              {artifact.status === 'success' ? t('Data checked') : t('Needs review')}
+              {artifact.status === 'success'
+                ? t('Data checked')
+                : t('Needs review')}
             </span>
             <Button
               buttonStyle="secondary"
@@ -676,7 +684,6 @@ export default function Chatbot() {
         )}
       </div>
     );
-
   };
 
   if (hideChatbot) {
@@ -802,7 +809,9 @@ export default function Chatbot() {
         >
           <Tooltip title={expanded ? t('Collapse') : t('Expand')}>
             <Button
-              aria-label={expanded ? t('Collapse assistant') : t('Expand assistant')}
+              aria-label={
+                expanded ? t('Collapse assistant') : t('Expand assistant')
+              }
               buttonStyle="link"
               onClick={() => setExpanded(value => !value)}
             >
@@ -853,9 +862,10 @@ export default function Chatbot() {
                   background: ${message.role === 'user'
                     ? assistantBrand.plumSoft
                     : theme.colorBgContainer};
-                  border: 1px solid ${message.role === 'user'
-                    ? 'rgba(116, 53, 143, 0.16)'
-                    : theme.colorBorderSecondary};
+                  border: 1px solid
+                    ${message.role === 'user'
+                      ? 'rgba(116, 53, 143, 0.16)'
+                      : theme.colorBorderSecondary};
                   color: ${assistantBrand.ink};
                   box-shadow: ${message.role === 'user'
                     ? 'none'

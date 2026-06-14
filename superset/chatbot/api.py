@@ -723,8 +723,7 @@ class ChatbotRestApi(BaseSupersetApi):
                     for chart in list(dashboard.slices)[:10]
                 )
 
-        chart_id = self._query_param(page_context.search, "slice_id")
-        if chart_id:
+        if (chart_id := self._query_param(page_context.search, "slice_id")):
             chart = ChartDAO.find_by_id(chart_id)
             if chart:
                 cards.append(self._chart_card(chart, source="current explore chart"))
@@ -924,8 +923,7 @@ class ChatbotRestApi(BaseSupersetApi):
             card_type = str(card.get("type"))
             counts[card_type] = counts.get(card_type, 0) + 1
         count_text = ", ".join(f"{count} {kind}" for kind, count in counts.items())
-        filter_text = self._filter_state_summary(filter_state)
-        if filter_text:
+        if (filter_text := self._filter_state_summary(filter_state)):
             return (
                 f"Page: {page}. Context found: {count_text or 'none'}. "
                 f"Active filters: {filter_text}."
@@ -1301,7 +1299,12 @@ class ChatbotRestApi(BaseSupersetApi):
     ) -> list[dict[str, Any]]:
         business_cards: list[dict[str, Any]] = []
         for card in context_cards[:MAX_CARDS]:
-            metadata = card.get("metadata") if isinstance(card.get("metadata"), dict) else {}
+            raw_metadata = card.get("metadata")
+            metadata = (
+                cast(dict[str, Any], raw_metadata)
+                if isinstance(raw_metadata, dict)
+                else {}
+            )
             visible_metadata: dict[str, Any] = {}
             if card.get("type") == "dashboard":
                 visible_metadata["charts"] = metadata.get("charts", [])
@@ -1505,7 +1508,10 @@ class ChatbotRestApi(BaseSupersetApi):
         terms = self._message_terms(message)
 
         for index, card in enumerate(chart_cards):
-            chart = ChartDAO.find_by_id(card.get("id"))
+            chart_id = card.get("id")
+            if not isinstance(chart_id, (int, str)):
+                continue
+            chart = ChartDAO.find_by_id(chart_id)
             if not chart:
                 continue
             artifact = self._chart_data_artifact(chart, terms, filter_state)
@@ -1786,14 +1792,20 @@ class ChatbotRestApi(BaseSupersetApi):
     def _best_dataset(self, context_cards: list[dict[str, Any]]) -> SqlaTable | None:
         for card in context_cards:
             if card.get("type") == "dataset":
-                dataset = DatasetDAO.find_by_id(card.get("id"))
+                dataset_id = card.get("id")
+                if not isinstance(dataset_id, (int, str)):
+                    continue
+                dataset = DatasetDAO.find_by_id(dataset_id)
                 if dataset:
                     return dataset
 
         for card in context_cards:
             if card.get("type") != "chart":
                 continue
-            chart = ChartDAO.find_by_id(card.get("id"))
+            chart_id = card.get("id")
+            if not isinstance(chart_id, (int, str)):
+                continue
+            chart = ChartDAO.find_by_id(chart_id)
             datasource = getattr(chart, "datasource", None) if chart else None
             if isinstance(datasource, SqlaTable):
                 return datasource
